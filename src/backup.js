@@ -1,4 +1,4 @@
-import { BY_ID, MODES, QUESTS, TEXT_LIMIT } from './rules.js';
+import { BY_ID, MODES, QUESTS, SHAOCA, SHAOCA_EVENTS, TEXT_LIMIT } from './rules.js';
 import { isDay, isTime, weekStart } from './dates.js';
 import { initialState, significant, STATUSES, VERSION } from './model.js';
 
@@ -7,6 +7,7 @@ const dict = value => Boolean(value) && typeof value === 'object' && !Array.isAr
 const integer = (value, min, max) => Number.isInteger(value) && value >= min && value <= max;
 const note = value => typeof value === 'string' && value.length <= TEXT_LIMIT;
 const time = value => dict(value) && isTime(value.time) && note(value.zone) && note(value.recordedAt) &&
+  (value.shaoca === undefined || STATUSES.includes(value.shaoca)) &&
   Number.isFinite(Date.parse(value.recordedAt));
 const idList = list => Array.isArray(list) && list.every(id => typeof id === 'string' && BY_ID[id]) && new Set(list).size === list.length;
 const fit = (value, validator) => dict(value) && Object.entries(value).every(([key, data]) => validator(key, data));
@@ -14,7 +15,7 @@ const entryValid = record => dict(record) && STATUSES.includes(record.status) &&
   integer(record.count, 0, 1440) && note(record.note) && Array.isArray(record.times) && record.times.length <= 1440 &&
   record.times.every(time) && (record.target === undefined || integer(record.target, 1, 1440));
 const eventValid = event => time(event) && typeof event.id === 'string' && event.id.length > 0 && event.id.length < 100 &&
-  STATUSES.slice(0, -1).includes(event.status) && note(event.note);
+  STATUSES.includes(event.status) && note(event.note);
 const scheduleValid = version => dict(version) && isDay(version.from) &&
   Object.hasOwn(MODES, version.mode) && !['linked', 'reference'].includes(version.mode) &&
   Array.isArray(version.days) && version.days.length > 0 && version.days.every(day => integer(day, 0, 6)) &&
@@ -31,11 +32,13 @@ export function validate(state) {
         (BY_ID[id].mode !== 'linked' || id === 'w.36') && entryValid(value)) &&
       fit(log.situations, (id, values) => Boolean(BY_ID[id]) && !['reference', 'linked'].includes(BY_ID[id].mode) &&
         Array.isArray(values) && values.every(eventValid) && new Set(values.map(value => value.id)).size === values.length &&
-        (values.length <= 1 || values.every(value => value.status !== 'na')))) &&
+        (id === SHAOCA ? values.every(value => value.occasion === undefined || Object.hasOwn(SHAOCA_EVENTS, value.occasion)) :
+          values.every(value => value.status !== 'empty') && (values.length <= 1 || values.every(value => value.status !== 'na'))))) &&
     fit(state.reviews, (key, value) => week(key) && note(value)) &&
     fit(state.spiritualDates, (key, value) => isDay(key) && note(value)) &&
     fit(state.pauses, (key, value) => isDay(key) && value === true) &&
     idList(settings.core) && idList(settings.quick) && typeof settings.animate === 'boolean' && typeof settings.rewards === 'boolean' &&
+    (settings.displayName === undefined || typeof settings.displayName === 'string' && settings.displayName.length <= 40) &&
     fit(settings.quests, (key, value) => week(key) && Object.hasOwn(QUESTS, value)) &&
     fit(settings.schedules, (id, versions) => Boolean(BY_ID[id]) && !['linked', 'reference'].includes(BY_ID[id].mode) &&
       Array.isArray(versions) && versions.every((version, index) => scheduleValid(version) &&

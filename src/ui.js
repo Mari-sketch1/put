@@ -1,6 +1,6 @@
-import { BY_ID, DIRECTIONS, GROUPS, LABELS, MODES, QUESTS, RECORDABLE, REVIEW_LABELS, RULES, canonicalLeaves } from './rules.js';
-import { WEEKDAYS, formatDay, formatMonth, formatShort, monthStart, range, shiftDay, weekStart } from './dates.js';
-import { dayLog, elapsedSeconds, entry, events, hasLog, statusOf } from './model.js';
+import { BY_ID, DIRECTIONS, GROUPS, LABELS, MODES, QUESTS, RECORDABLE, REVIEW_LABELS, RULES, SHAOCA, canonicalLeaves } from './rules.js';
+import { WEEKDAYS, formatDate, formatDay, formatMonth, formatShort, monthStart, range, shiftDay, weekStart } from './dates.js';
+import { dayLog, elapsedSeconds, entry, hasLog, shaocaOccurrences, statusOf } from './model.js';
 import { due, isQuota, plannedToday, quotaPeriod, scheduleAt } from './schedule.js';
 import { obligations, observations, questProgress, summarize } from './analytics.js';
 
@@ -8,6 +8,12 @@ const paths = {
   lotus: '<path d="M12 5c3 2 4.5 5.2 4 8.6A7.4 7.4 0 0 1 12 19a7.4 7.4 0 0 1-4-5.4C7.5 10.2 9 7 12 5Z"/><path d="M8 12c-2-2-4.1-2.7-6-2.4C2.4 15.4 6 19 12 19c6 0 9.6-3.6 10-9.4-1.9-.3-4 .4-6 2.4M5 10.3C4.4 8.5 4.4 7.1 4.7 6c2.2.3 3.8 1.4 5 3.1m9.3 1.2c.6-1.8.6-3.2.3-4.3-2.2.3-3.8 1.4-5 3.1"/>',
   calendar: '<rect x="3" y="5" width="18" height="16" rx="2"/><path d="M16 3v4M8 3v4M3 10h18m-13 5h.01m4 0h.01m4 0h.01m-8 3h.01m4 0h.01"/>',
   chart: '<path d="M3 3v18h18M8 16v-3m5 3V9m5 7V5"/>',
+  bars: '<path d="M5 19v-5m7 5V9m7 10V4" stroke-width="2.8"/>',
+  sunrise: '<path d="M2 19h20M4 16h16M7 16a5 5 0 0 1 10 0M12 5V2m-6 7L3.5 6.5m14.5 2L20.5 6.5M4 13H2m20 0h-2"/>',
+  bell: '<path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 3 8H3c1-1 3-2 3-8Zm4 11h4m-2-18v1"/>',
+  user: '<circle cx="12" cy="8" r="3.3"/><path d="M5 21v-2a7 7 0 0 1 14 0v2"/>',
+  drop: '<path d="M12 2c1 4.5 6.5 8.3 6.5 13.1A6.5 6.5 0 0 1 5.5 15C5.5 10.3 11 6.5 12 2Zm-3.5 14.5a3.5 3.5 0 0 0 3.5 2.4"/>',
+  hourglass: '<path d="M5 3h14M5 21h14M7 3v2c0 3.4 3.2 5.2 5 7-1.8 1.8-5 3.6-5 7v2M17 3v2c0 3.4-3.2 5.2-5 7 1.8 1.8 5 3.6 5 7v2"/>',
   book: '<path d="M12 6C8.5 3.8 5.4 3.8 2.5 5v14c3-1.2 6.2-1.2 9.5 1 3.3-2.2 6.5-2.2 9.5-1V5c-2.9-1.2-6-1.2-9.5 1Zm0 0v14"/>',
   flame: '<path d="M12.5 2c1 5 6.5 7.5 6.5 13a7 7 0 0 1-14 0c0-2.9 1.4-5.2 3.8-7 .1 2.2 1.4 3 2.1 3.5.7-2 2-4.3 1.6-9.5Z"/><path d="M12 19c-2 0-3.1-1.6-2.5-3.2.3-.9 1.3-1.7 2.3-2.8 1 1 2.6 2 2.6 3.6 0 1.3-.9 2.4-2.4 2.4Z"/>',
   star: '<path d="M12 2c1.6 6 3.5 8 10 10-6.5 2-8.4 4-10 10-1.6-6-3.5-8-10-10 6.5-2 8.4-4 10-10Z"/>',
@@ -33,9 +39,9 @@ export const icon = (name, classes = '') => `<svg class="icon ${classes}" viewBo
 export const esc = value => String(value ?? '').replace(/[&<>"']/g, char => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
 })[char]);
-const taskIcons = { 'p16.14': 'lotus', sadhana: 'hands', asanas: 'yoga', 'p14.9': 'wind',
+const taskIcons = { 'p16.14': 'lotus', sadhana: 'hands', asanas: 'yoga', 'p14.9': 'hourglass', [SHAOCA]: 'drop',
   svadhyaya: 'book', kirtan: 'music', kaoshiki: 'yoga', duties: 'list' };
-const tabs = [['today', 'lotus', 'Сегодня'], ['calendar', 'calendar', 'Календарь'], ['analytics', 'chart', 'Аналитика'], ['rules', 'book', 'Правила']];
+const tabs = [['today', 'sunrise', 'Сегодня'], ['calendar', 'calendar', 'Календарь'], ['analytics', 'bars', 'Аналитика'], ['rules', 'note', 'Правила']];
 export const nav = active => `<nav class="bottom-nav" aria-label="Разделы">${tabs.map(([id, symbol, label]) =>
   `<button data-action="tab" data-tab="${id}" ${(active === id || (id === 'today' && active === 'review')) ? 'aria-current="page"' : ''}>
   ${icon(symbol)}<span>${label}</span></button>`).join('')}</nav>`;
@@ -63,10 +69,11 @@ export { options };
 
 function dateControl(context) {
   const { selected, today } = context;
-  return `<div class="day-control">${iconButton('left', 'Предыдущий день', 'move-day', 'data-delta="-1"')}
-    <time datetime="${selected}">${formatDay(selected)}</time>
-    ${iconButton('chevron', 'Следующий день', 'move-day', 'data-delta="1"')}
-    ${selected !== today ? button('К сегодня', 'today', '', 'text-button') : ''}</div>`;
+  return `<div class="day-control">
+    <h1 aria-label="${selected === today ? 'Сегодня' : 'Дневник дня'}"><time datetime="${selected}">${formatDate(selected)}</time></h1>
+    ${selected === today ? '<span class="today-tag">Сегодня</span>' : button('К сегодня', 'today', '', 'today-tag')}
+    <div class="date-arrows">${iconButton('left', 'Предыдущий день', 'move-day', 'data-delta="-1"')}
+    ${iconButton('chevron', 'Следующий день', 'move-day', 'data-delta="1"')}</div></div>`;
 }
 const basicHeader = (title, subtitle = '') => `<header class="page-header"><div><h1>${title}</h1>
   ${subtitle ? `<p class="muted">${subtitle}</p>` : ''}</div>${iconButton('settings', 'Настройки', 'settings')}</header>`;
@@ -76,11 +83,12 @@ export function taskRow(context, task, compact = false) {
   const { mode, target } = scheduleAt(state, task.id, selected);
   const mark = statusOf(state, selected, task.id);
   const logged = entry(state, selected, task.id);
-  const sub = task.unit === 'minutes' ? `${logged.count} из ${target} мин` :
-    task.id === 'p16.15' ? 'Еженедельная практика' : '';
-  const writable = selected <= today && !['linked', 'reference', 'off', 'reflection', 'event'].includes(mode);
   const timer = task.unit === 'minutes';
   const quantitative = target > 1 && !timer;
+  const activeTimer = state.timer?.day === selected ? state.timer : null;
+  const sub = task.unit === 'minutes' ? `${logged.count} из ${target} мин` :
+    quantitative ? `${logged.count} из ${target}` : task.id === 'p16.15' ? 'Еженедельная практика' : '';
+  const writable = selected <= today && !['linked', 'reference', 'off', 'reflection', 'event'].includes(mode);
   const rowId = attrsId(task.id);
   const title = esc(task.label);
   return `<div class="task-row ${compact ? 'compact' : ''}">
@@ -89,10 +97,15 @@ export function taskRow(context, task, compact = false) {
       <span><strong>${title}</strong>${sub ? `<small>${sub}</small>` : ''}</span>
     </button>
     ${writable && quantitative ? `<div class="counter">${iconButton('minus', `Убавить: ${task.label}`, 'count', `${rowId} data-delta="-1" ${offIf(logged.count === 0)}`)}
-      <span class="counter-display"><span class="counter-dots" aria-hidden="true">${target <= 6 ? Array.from({ length: target }, (_, index) => `<i class="${index < logged.count ? 'filled' : ''}"></i>`).join('') : ''}</span>
-      <b>${logged.count}/${target}</b></span>${iconButton('plus', `Добавить: ${task.label}`, 'count', `${rowId} data-delta="1" ${offIf(logged.count >= 1440)}`)}</div>` :
-    writable && timer ? `<button class="timer-open" data-action="detail" ${rowId} aria-label="Таймер маунавраты">${icon(mark === 'done' ? 'check' : 'clock')}
-      ${state.timer?.day === selected ? '<span data-timer>' + digits(elapsedSeconds(state.timer)) + '</span>' : ''}</button>` :
+      <b class="counter-display">${logged.count}/${target}</b>
+      ${iconButton('plus', `Добавить: ${task.label}`, 'count', `${rowId} data-delta="1" ${offIf(logged.count >= 1440)}`)}</div>` :
+    writable && timer ? `<div class="timer-control">
+      ${iconButton(activeTimer?.started != null ? 'pause' : 'play',
+        activeTimer?.started != null ? 'Приостановить маунаврату' : 'Запустить маунаврату',
+        'timer-toggle', offIf(selected !== today || (state.timer && !activeTimer)))}
+      <button class="timer-open" data-action="detail" ${rowId} aria-label="Таймер маунавраты">
+      ${activeTimer ? '<span data-timer>' + digits(elapsedSeconds(activeTimer)) + '</span>' :
+        mark === 'done' ? icon('check') : `<span>${digits(logged.count * 60)}</span>`}</button></div>` :
     writable ? `<button class="check-button ${mark}" aria-label="${title}: ${statusWord(mark)}" aria-pressed="${mark === 'done'}"
       data-action="toggle" ${rowId}>${icon(mark === 'done' ? 'check' : mark === 'partial' ? 'minus' : mark === 'missed' ? 'close' : 'circle')}</button>` :
     status(mark, mode === 'reflection' || mode === 'event')}
@@ -104,51 +117,72 @@ function quotaRow(context, task) {
   const count = range(from, to < today ? to : today).filter(key => entry(state, key, task.id).status === 'done').length;
   return `<div class="quota-row">${taskRow(context, task, true)}<small>За период ${formatShort(from)} — ${formatShort(to)} · ${count}/${expected}</small></div>`;
 }
-const dayHasReflection = state => dayLog(state.state, state.selected).closed;
+function practiceRing(percent) {
+  return `<div class="practice-ring" role="progressbar" aria-label="Основные практики" aria-valuenow="${percent ?? 0}">
+    <svg viewBox="0 0 260 264" aria-hidden="true">
+      <defs><linearGradient id="dailyArc" x1="0%" y1="0%" x2="95%" y2="100%"><stop stop-color="#f8b765"/><stop offset="1" stop-color="#cc5e35"/></linearGradient></defs>
+      <path d="M111 9a124 124 0 0 0 1 247" fill="none" stroke="#a09860" stroke-width=".75"/>
+      <g fill="#898556"><circle cx="111" cy="9" r="3.8"/><circle cx="18" cy="73" r="4.3"/><circle cx="46" cy="229" r="4"/></g>
+      <circle cx="132" cy="132" r="100" fill="none" stroke="#ecddcc" stroke-width="14"/>
+      ${percent ? `<circle class="ring-amount" cx="132" cy="132" r="100" fill="none" pathLength="100"
+        transform="rotate(-90 132 132)" stroke="url(#dailyArc)" stroke-width="16" stroke-linecap="round"
+        stroke-dasharray="${Math.min(percent, 99.94)} 100"/>` : ''}
+    </svg>
+    <img alt="" src="./assets/progress-lotus.svg">
+  </div>`;
+}
 export function todayPage(context) {
-  const { state, selected, today, reward, expanded } = context;
+  const { state, selected, today, reward, expanded, profile, pagesOnly } = context;
   const future = selected > today;
-  const planned = plannedToday(state, selected);
+  const planned = plannedToday(state, selected).filter(task => !task.retired);
   const core = state.settings.core.map(id => planned.find(task => task.id === id)).filter(Boolean);
   const other = planned.filter(task => !core.includes(task));
   const progress = core.filter(task => statusOf(state, selected, task.id) !== 'na');
   const done = progress.filter(task => statusOf(state, selected, task.id) === 'done').length;
   const quest = questProgress(state, weekStart(selected), today);
-  const closed = dayHasReflection(context);
+  const closed = dayLog(state, selected).closed;
+  const percent = progress.length ? Math.round(100 * done / progress.length) : null;
+  const name = profile?.name || state.settings.displayName;
+  const shaoca = shaocaOccurrences(state, selected);
   const grouped = Object.entries(DIRECTIONS).map(([id, title]) => {
     const group = other.filter(task => task.direction === id);
     return group.length ? `<section class="task-group"><h3>${title}</h3>${group.map(task => isQuota(scheduleAt(state, task.id, selected)) ?
       quotaRow(context, task) : taskRow(context, task, true)).join('')}</section>` : '';
   }).join('');
-  return `<header class="hero">
-    <div class="hero-body"><div class="brand">${icon('lotus')} <span>Путь</span></div>
-      <h1>${selected === today ? 'Сегодня' : 'Дневник дня'}</h1>${dateControl(context)}</div>
-    <div class="hero-art" aria-hidden="true"><div class="sun"></div>${icon('lotus')}${icon('star', 'hero-star')}</div>
-    <div class="hero-actions">${iconButton('settings', 'Настройки', 'settings')}
-      ${state.settings.rewards ? `<button class="reward-chip" data-action="rewards">${icon('flame')} ${reward.current} ${dayWord(reward.current)}</button>
-      <button class="reward-chip" data-action="rewards">${icon('star')} ${reward.xp} XP</button>` : ''}
+  return `<header class="today-header">
+    <button class="brand" data-action="today" aria-label="Путь · к текущей дате">${icon('lotus')} <span>Путь</span></button>
+    <div class="header-tools">
+      <button class="profile-button" data-action="${pagesOnly ? 'local-profile' : 'settings'}" aria-label="Профиль">
+        ${icon('user')}${name ? `<span>${esc(name)}</span>` : ''}</button>
+      ${iconButton('calendar', 'Открыть календарь', 'tab', 'data-tab="calendar"')}
+      ${iconButton('bell', 'Настройки', 'settings', state.settings.reminders.enabled ? 'data-reminders="on"' : '')}
     </div>
-  </header>
+  </header>${dateControl(context)}
   <div class="today-grid">
-    <div class="stack today-main">
-      <section class="panel practice-progress">
-        <div class="split"><div><h2>Прогресс практик</h2><p class="muted">${progress.length ? `Выполнено ${done} из ${progress.length}` : 'На эту дату нет основных практик'}</p></div>
-        <span class="percentage">${pct(progress.length ? Math.round(100 * done / progress.length) : null)}</span></div>
-        ${bar(done, progress.length, 'Основные практики')}
-      </section>
-      <section class="stack practice-section">
-        <div class="section-title"><h2>Практики</h2><span></span>${icon('star')}</div>
-        <div class="practice-list">${core.map(task => isQuota(scheduleAt(state, task.id, selected)) ? quotaRow(context, task) : taskRow(context, task)).join('') ||
-          '<div class="panel empty">Основные практики можно выбрать в настройках.</div>'}</div>
-        ${other.length ? `<details class="panel details-card" ${expanded ? 'open' : ''} data-remember="other">
-          <summary>${icon('list')}<strong>Другие действия</strong><span class="tally">${other.length}</span></summary><div class="details-content">${grouped}</div>
-        </details>` : ''}
-      </section>
-    </div>
+    <section class="practice-overview" aria-label="Прогресс практик">
+      ${practiceRing(percent)}
+      <div class="progress-readout">
+        <div class="progress-numbers"><strong>${progress.length ? `${done} из ${progress.length}` : '—'}</strong>
+          <span>${pct(percent)}</span></div>
+        ${state.settings.rewards ? `<div class="today-rewards">
+          <button class="level-line" data-action="rewards">${icon('bars')}<span>Уровень ${reward.level}
+            ${bar(reward.progress, 100, 'Опыт уровня')}</span></button>
+          <button data-action="rewards">${icon('star')} <span>${reward.xp} XP</span></button>
+          <button data-action="rewards">${icon('flame')} <span>Серия: ${reward.current} ${dayWord(reward.current)}</span></button>
+        </div>` : ''}
+      </div>
+    </section>
+    <section class="stack practice-section" aria-label="Практики">
+      <div class="practice-list">${core.map(task => isQuota(scheduleAt(state, task.id, selected)) ? quotaRow(context, task) : taskRow(context, task)).join('') ||
+        '<div class="empty">Основные практики можно выбрать в настройках.</div>'}</div>
+      ${other.length ? `<details class="panel details-card" ${expanded ? 'open' : ''} data-remember="other">
+        <summary>${icon('list')}<strong>Другие действия</strong><span class="tally">${other.length}</span></summary><div class="details-content">${grouped}</div>
+      </details>` : ''}
+    </section>
     <aside class="stack today-aside" aria-label="Самоанализ и награды">
-      ${state.settings.rewards ? `<button class="panel level-card" data-action="rewards">${medallion(reward.level)}
-        <span><span class="split"><strong>Уровень ${reward.level}</strong><small>${reward.next ? `Ещё ${reward.next} XP` : 'Максимум'}</small></span>
-        ${bar(reward.progress, 100, 'Опыт уровня')}</span></button>` : ''}
+      ${scheduleAt(state, SHAOCA, selected).mode === 'event' ? `<button class="panel situation-card shaoca-card" data-action="detail" ${attrsId(SHAOCA)}>
+        ${icon('drop')}<span><strong>Вьяпака шауча</strong><small>${shaoca.length ? `Отмечено ${shaoca.filter(item => item.status !== 'empty').length} из ${shaoca.length} случаев` : 'Перед практикой, едой и сном'}</small></span>${icon('chevron')}
+      </button>` : ''}
       <button class="panel journal-card" data-action="tab" data-tab="review">
         <span class="tile-icon">${icon('moon')}</span>
         <span><strong>Вечерний самоанализ</strong><small>${closed ? 'День завершён' : future ? 'Откроется в эту дату' : hasLog(state, selected) && dayLog(state, selected).note ? 'Дневник начат' : 'Подвести итоги дня'}</small></span>${icon('chevron')}
@@ -327,6 +361,12 @@ export function analyticsPage(context) {
             <div class="metric-grid small-grid">${Object.entries(values).map(([id, value]) =>
               `<div><strong>${value}</strong><small>${REVIEW_LABELS[id]}</small></div>`).join('')}</div></section>`;
         }).join('')}
+        <section class="panel stack">
+          <h2>Вьяпака шауча</h2>
+          <p class="muted">Перед практикой, едой и сном. Учтены отдельные случаи.</p>
+          <div class="metric-grid">${Object.entries(observed.shaoca).map(([id, value]) =>
+            `<div><strong>${value}</strong><small>${LABELS[id]}</small></div>`).join('')}</div>
+        </section>
         <section class="panel stack"><h2>Регулярность</h2><p class="muted">Текущая серия · ${reward.current} ${dayWord(reward.current)}<br>Лучшая серия · ${reward.best} ${dayWord(reward.best)}</p>
           ${weekStrip(state, today)}${button('Открыть недельный итог', 'weekly-review', '', 'primary')}</section>
         <section class="panel stack"><h2>По отдельным практикам</h2>${insights(all)}</section>

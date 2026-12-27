@@ -1,10 +1,11 @@
 const prefix = 'put-app-' + new URL(self.registration.scope).pathname + ':';
-const cacheName = prefix + '0df7fa6e3ca9';
-const appFiles = ["./","./assets/hills.svg","./assets/icon-192.png","./assets/icon-512.png","./index.html","./manifest.webmanifest","./src/analytics.js","./src/app.js","./src/backup.js","./src/catalog.json","./src/dates.js","./src/dialogs.js","./src/model.js","./src/rules.js","./src/schedule.js","./src/storage.js","./src/sync.js","./src/ui.js","./style.css"];
+const cacheName = prefix + 'e9ee4195d83a';
+const appFiles = ["./","./assets/hills.svg","./assets/icon-192.png","./assets/icon-512.png","./assets/progress-lotus.svg","./index.html","./manifest.webmanifest","./src/analytics.js","./src/app.js","./src/backup.js","./src/catalog.json","./src/dates.js","./src/dialogs.js","./src/model.js","./src/rules.js","./src/schedule.js","./src/storage.js","./src/sync.js","./src/ui.js","./style.css"];
 
 self.addEventListener('install', event => {
   event.waitUntil(caches.open(cacheName).then(cache => cache.addAll(appFiles.map(file =>
-    new Request(new URL(file, self.registration.scope), { cache: 'reload' })))));
+    new Request(new URL(file, self.registration.scope), { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', event => {
   event.waitUntil(caches.keys().then(keys => Promise.all(keys

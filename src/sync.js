@@ -1,3 +1,5 @@
+import { SHAOCA } from './rules.js';
+
 const endpoint = './api.php';
 export async function api(action, payload) {
   const response = await fetch(endpoint + '?action=' + encodeURIComponent(action), {
@@ -22,6 +24,18 @@ export function mergeSnapshots(base, local, remote) {
     if (equal(left, right) || equal(right, previous)) return left;
     if (equal(left, previous)) return right;
     if (path.length === 1 && path[0] === 'created') return left < right ? left : right;
+    if (path[0] === 'logs' && path[2] === 'situations' && path.length === 4 &&
+        Array.isArray(left) && Array.isArray(right) && (previous === undefined || Array.isArray(previous))) {
+      const byId = list => Object.fromEntries(list.map(event => [event.id, event]));
+      const events = Object.values(merge(byId(previous ?? []), byId(left), byId(right), [...path, 'records']));
+      const actual = events.filter(event => event.status !== 'na');
+      if (path[3] !== SHAOCA && !actual.length && events.length > 1) {
+        conflicts.push(path.join(' / '));
+        return left;
+      }
+      const applicable = path[3] === SHAOCA || !actual.length ? events : actual;
+      return applicable.sort((a, b) => a.time.localeCompare(b.time) || a.id.localeCompare(b.id));
+    }
     const isEntry = path[0] === 'logs' && path[2] === 'entries' && path.length === 4;
     if (isObject(left) && isObject(right) && (previous === undefined || isObject(previous)) && !isEntry) {
       const keys = new Set([...Object.keys(previous ?? {}), ...Object.keys(left), ...Object.keys(right)]);

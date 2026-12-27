@@ -1,4 +1,4 @@
-import { BY_ID, PLAN_MODES, RECORDABLE } from './rules.js';
+import { BY_ID, EVENT_RULES, PLAN_MODES, RECORDABLE, RULE_REVISION_DAY } from './rules.js';
 import { dateKey, dayDistance, monthEnd, monthStart, shiftDay, weekday, weekStart } from './dates.js';
 
 export const isQuota = schedule => ['quotaWeek', 'quotaMonth'].includes(schedule.mode);
@@ -9,11 +9,18 @@ export function scheduleAt(state, id, key) {
     every: 2, monthday: 1, quota: 2, target: task.target ?? 1, slots: []
   };
   const change = state.settings.schedules[id]?.findLast(version => version.from <= key);
+  if (key >= RULE_REVISION_DAY) {
+    if (task.retired) return { ...base, from: RULE_REVISION_DAY, mode: 'off' };
+    if (EVENT_RULES.has(id) && change?.mode !== 'off') {
+      return { ...base, from: RULE_REVISION_DAY, mode: 'event' };
+    }
+  }
   return change ? { ...base, ...change } : base;
 }
 export function changeSchedule(state, id, patch, from = dateKey()) {
   const previous = state.settings.schedules[id] ?? [];
   const version = { ...scheduleAt(state, id, from), ...patch, from };
+  if (from >= RULE_REVISION_DAY && EVENT_RULES.has(id) && patch.mode !== 'off') version.mode = 'event';
   state.settings.schedules[id] = [...previous.filter(change => change.from !== from), version]
     .sort((a, b) => a.from.localeCompare(b.from));
 }

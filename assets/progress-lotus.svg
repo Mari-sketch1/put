@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="172" height="150" viewBox="0 0 172 150" fill="none">
+  <defs>
+    <linearGradient id="petals" x1="86" y1="9" x2="86" y2="113" gradientUnits="userSpaceOnUse"><stop stop-color="#b6a36a" stop-opacity=".28"/><stop offset=".5" stop-color="#fefaf2" stop-opacity=".88"/><stop offset="1" stop-color="#948451" stop-opacity=".18"/></linearGradient>
+    <g id="leaf" stroke="#87804f" stroke-linecap="round">
+      <path d="M86 10C62 38 58 77 86 110 114 77 110 38 86 10Z" fill="url(#petals)" stroke-width="1.45"/>
+      <path d="M86 12c-19 25-20 66 0 97 20-31 19-72 0-97Zm0 1c-12 30-13 68 0 96 13-28 12-66 0-96Zm0 0c-6 28-6 64 0 96 6-32 6-68 0-96Zm0 1v95" stroke-width=".54" opacity=".8"/>
+    </g>
+    <g id="petalLeft">
+      <path d="M86 111C60 110 31 92 25 48c31 8 57 29 61 63Z" fill="url(#petals)" stroke="#87804f" stroke-width="1.45" stroke-linejoin="round"/>
+      <path d="M28 50c15 26 37 50 58 60M28 50c5 28 24 50 58 60M28 50c25 15 45 38 58 60m-58-60c12 33 32 52 58 60" stroke="#87804f" stroke-width=".53" opacity=".75"/>
+      <path d="M86 111C55 120 31 112 6 84c28-5 60 4 80 27Z" fill="url(#petals)" stroke="#87804f" stroke-width="1.45" stroke-linejoin="round"/>
+      <path d="M9 85c24 6 49 15 76 25M9 85c16 18 42 27 76 25M9 85c32-1 52 8 76 25" stroke="#87804f" stroke-width=".53" opacity=".75"/>
+    </g>
+  </defs>
+  <use href="#leaf"/><use href="#petalLeft"/><use href="#petalLeft" transform="translate(172 0) scale(-1 1)"/>
+  <path d="M86 110v12m-57 4 57-3 57 3-57 1Zm24 9 33-1 33 1-33 1Zm14 7 19-1 19 1-19 1Z" stroke="#918754" stroke-width=".8" opacity=".85"/>
+</svg>

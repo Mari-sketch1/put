@@ -1,6 +1,6 @@
-import { BY_ID, POINTS, QUESTS, RECORDABLE, SERVICE } from './rules.js';
+import { BY_ID, POINTS, QUESTS, RECORDABLE, SERVICE, SHAOCA } from './rules.js';
 import { dateKey, range, shiftDay, weekStart } from './dates.js';
-import { dayLog, entry, events, significant } from './model.js';
+import { dayLog, entry, events, shaocaOccurrences, significant } from './model.js';
 import { isDue, isQuota, quotaPeriod, scheduleAt } from './schedule.js';
 
 export function obligations(state, from, to, { today = dateKey(), ids = RECORDABLE.map(task => task.id) } = {}) {
@@ -59,13 +59,22 @@ export function summarize(records) {
   };
 }
 export function observations(state, from, to) {
-  const totals = { reflection: { done: 0, partial: 0, missed: 0, na: 0 }, event: { done: 0, partial: 0, missed: 0, na: 0 } };
+  const totals = {
+    reflection: { done: 0, partial: 0, missed: 0, na: 0 }, event: { done: 0, partial: 0, missed: 0, na: 0 },
+    shaoca: { done: 0, partial: 0, missed: 0, na: 0, empty: 0 }
+  };
   for (const [key, log] of Object.entries(state.logs)) {
     if (key < from || key > to) continue;
     for (const [id, record] of Object.entries(log.entries)) {
       if (record.status !== 'empty' && scheduleAt(state, id, key).mode === 'reflection') totals.reflection[record.status]++;
     }
-    for (const list of Object.values(log.situations)) for (const event of list) totals.event[event.status]++;
+    for (const [id, list] of Object.entries(log.situations)) {
+      if (id !== SHAOCA) for (const event of list) totals.event[event.status]++;
+    }
+    for (const occasion of shaocaOccurrences(state, key)) {
+      totals.shaoca[occasion.status]++;
+      if (occasion.status !== 'empty') totals.event[occasion.status]++;
+    }
   }
   return totals;
 }

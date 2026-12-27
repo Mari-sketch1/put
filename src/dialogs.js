@@ -1,6 +1,7 @@
-import { BY_ID, DIRECTIONS, GROUPS, LABELS, MODES, QUESTS, RECORDABLE, REVIEW_LABELS, SOURCE_URL, TASKS, TEXT_LIMIT } from './rules.js';
+import { BY_ID, DIRECTIONS, EVENT_RULES, GROUPS, LABELS, MODES, QUESTS, RECORDABLE, REVIEW_LABELS,
+  SHAOCA, SHAOCA_EVENTS, SHAOCA_PRACTICES, SOURCE_URL, TASKS, TEXT_LIMIT } from './rules.js';
 import { formatDay, formatShort, localTime, shiftDay, weekStart, WEEKDAYS } from './dates.js';
-import { elapsedSeconds, entry, events, statusOf } from './model.js';
+import { elapsedSeconds, entry, events, shaocaOccurrences, statusOf } from './model.js';
 import { questProgress } from './analytics.js';
 import { scheduleAt } from './schedule.js';
 import { attrsId, bar, button, dayWord, digits, esc, icon, iconButton, medallion, offIf, options, situationResults, status, taskRow, weekStrip } from './ui.js';
@@ -11,25 +12,42 @@ const textField = (label, name, value, extra = '') => `<label class="field">${la
 const submit = text => `<button class="button primary" type="submit">${text}</button>`;
 const number = (label, key, value, min, max) => textField(label, key, value, `type="number" min="${min}" max="${max}" required`);
 const timerText = state => digits(elapsedSeconds(state.timer));
+const shaocaLabel = { ...SHAOCA_PRACTICES, ...SHAOCA_EVENTS };
 
 function history(state, task) {
   const keys = Object.keys(state.logs).sort().reverse().filter(key => {
     const log = state.logs[key];
     return log.entries[task.id] || log.situations[task.id]?.length ||
+      (task.id === SHAOCA && shaocaOccurrences(state, key).length) ||
       (task.mode === 'linked' && !['empty', 'unscheduled', 'off'].includes(statusOf(state, key, task.id)));
   });
   return keys.length ? keys.slice(0, 60).map(key => {
     const item = entry(state, key, task.id);
-    const list = events(state, key, task.id);
+    const list = task.id === SHAOCA && scheduleAt(state, SHAOCA, key).mode === 'event'
+      ? shaocaOccurrences(state, key) : events(state, key, task.id);
     return `<article class="history-entry">
       <div class="split wrap"><button class="button text-button" data-action="history-date" data-day="${key}" ${attrsId(task.id)}>${formatShort(key)} ${key.slice(0, 4)}</button>
         ${status(statusOf(state, key, task.id))}</div>
       ${item.count > 0 && (item.target > 1 || task.target > 1) ? `<small>${item.count}/${item.target ?? task.target} ${task.unit === 'minutes' ? 'мин' : 'раз'}</small>` : ''}
       ${item.times.length ? `<small>${item.times.map(value => esc(value.time)).join(' · ')}</small>` : ''}
       ${item.note ? `<p class="preserve">${esc(item.note)}</p>` : ''}
-      ${list.map(event => `<small>${event.legacyTime ? 'Время неизвестно' : esc(event.time)} · ${REVIEW_LABELS[event.status]} ${esc(event.note)}</small>`).join('')}
+      ${list.map(event => `<small>${event.occasion ? esc(shaocaLabel[event.occasion]) + ' · ' : ''}${event.legacyTime || !event.time ? 'Время неизвестно' : esc(event.time)} · ${task.id === SHAOCA ? LABELS[event.status] : REVIEW_LABELS[event.status]} ${esc(event.note)}</small>`).join('')}
     </article>`;
   }).join('') : '<p class="muted">Записей пока нет.</p>';
+}
+
+function practiceShaocaList(context, linked) {
+  const active = context.selected <= context.today;
+  const labels = Object.fromEntries(['empty', 'done', 'partial', 'missed', 'na'].map(key => [key, LABELS[key]]));
+  if (!linked.length) return '<p class="muted">Отметки перед садханой и асанами появятся рядом с соответствующими повторениями.</p>';
+  return `<div class="shaoca-sheet">${linked.map(item => {
+    const label = `${shaocaLabel[item.occasion]} № ${item.index + 1}`;
+    return `<article class="history-entry">
+      <div><strong>${label}</strong><small>${item.time ? esc(item.time) : 'Время не указано'}</small></div>
+      <select aria-label="${label}" data-shaoca-practice="${item.practice}" data-shaoca-index="${item.index}" ${offIf(!active)}>
+        ${options(labels, item.status)}</select>
+    </article>`;
+  }).join('')}</div>`;
 }
 
 function eventEditor(context, task, editing) {
@@ -37,21 +55,25 @@ function eventEditor(context, task, editing) {
   const list = events(state, selected, task.id);
   const event = list.find(value => value.id === editing);
   const active = selected <= today;
-  const choices = { ...REVIEW_LABELS };
-  delete choices.empty;
-  if (list.some(item => item.status !== 'na' && item.id !== event?.id)) delete choices.na;
-  return `<h3>Ситуации за ${formatShort(selected)}</h3>
+  const isShaoca = task.id === SHAOCA;
+  const choices = isShaoca ? Object.fromEntries(['done', 'partial', 'missed', 'na', 'empty'].map(key => [key, LABELS[key]])) : { ...REVIEW_LABELS };
+  const linked = isShaoca ? shaocaOccurrences(state, selected).filter(item => item.practice) : [];
+  if (!isShaoca) delete choices.empty;
+  if (!isShaoca && list.some(item => item.status !== 'na' && item.id !== event?.id)) delete choices.na;
+  return `${isShaoca ? `<h3>Перед садханой и асанами</h3>${practiceShaocaList(context, linked)}` : ''}
+    <h3>${isShaoca ? 'Перед едой и сном' : 'Ситуации за ' + formatShort(selected)}</h3>
     ${list.map(item => `<div class="history-entry">
-      <div class="split wrap"><strong>${item.legacyTime ? 'Время неизвестно' : esc(item.time)} · ${REVIEW_LABELS[item.status]}</strong>
+      <div class="split wrap"><strong>${isShaoca && item.occasion ? esc(shaocaLabel[item.occasion]) + ' · ' : ''}${item.legacyTime ? 'Время неизвестно' : esc(item.time)} · ${(isShaoca ? LABELS : REVIEW_LABELS)[item.status]}</strong>
         <div class="inline">${active ? button('Изменить', 'edit-event', `data-event="${esc(item.id)}"`, 'text-button') : ''}
           ${active ? button('Удалить', 'delete-event', `data-event="${esc(item.id)}"`, 'text-button') : ''}</div></div>
       ${item.note ? `<p class="preserve">${esc(item.note)}</p>` : ''}</div>`).join('')}
     ${active ? `<form data-form="event" class="stack tight">
       <input type="hidden" name="eventId" value="${esc(event?.id)}">
+      ${isShaoca ? `<label class="field">Перед чем<select name="occasion">${options(SHAOCA_EVENTS, event?.occasion ?? 'meal')}</select></label>` : ''}
       <div class="field-grid"><label class="field">Как прошло<select name="status">${options(choices, event?.status ?? 'done')}</select></label>
         ${textField('Время', 'time', event?.time ?? localTime(), 'type="time" required')}</div>
       <label class="field">Комментарий<textarea name="note" rows="2" maxlength="${TEXT_LIMIT}">${esc(event?.note)}</textarea></label>
-      <div class="inline wrap">${submit(event ? 'Сохранить правки' : 'Добавить ситуацию')}
+      <div class="inline wrap">${submit(event ? 'Сохранить правки' : isShaoca ? 'Добавить отметку' : 'Добавить ситуацию')}
         ${event ? button('Отмена', 'edit-event', 'data-event="" type="button"') : ''}</div>
     </form>` : '<p class="muted">Этот день ещё не начался.</p>'}`;
 }
@@ -65,6 +87,7 @@ function regularEditor(context, task) {
   const quantitative = schedule.target > 1 || task.unit === 'minutes';
   const choices = ['done', 'partial', 'missed', 'na', 'empty'].filter(value => !quantitative || value !== 'done');
   const timer = task.unit === 'minutes';
+  const linkedShaoca = Object.hasOwn(SHAOCA_PRACTICES, task.id) && scheduleAt(state, SHAOCA, selected).mode === 'event';
   return `<h3>Отметка за ${formatShort(selected)}</h3>
     ${mark === 'unscheduled' ? '<p class="muted">Действие вне плана можно записать для истории.</p>' : ''}
     <div class="status-options">${choices.map(value => button(verbs[value], 'status',
@@ -83,19 +106,22 @@ function regularEditor(context, task) {
       ${state.timer && state.timer.day !== selected ? `<small>Таймер относится к ${formatShort(state.timer.day)}.${button('Открыть дату', 'history-date', `data-day="${state.timer.day}" ${attrsId(task.id)}`, 'text-button')}</small>` : ''}
     </div>` : ''}
     ${quantitative && item.times.length ? `<details class="sub-details"><summary>Время повторений (${item.times.length})</summary>
-      <div class="time-list">${item.times.map((record, index) => `<label>${index + 1}<input type="time" data-time-index="${index}" value="${esc(record.time)}" ${offIf(future)}></label>`).join('')}</div></details>` : ''}
+      <div class="time-list">${item.times.map((record, index) => `<label>${index + 1}<input type="time" data-time-index="${index}" value="${record.legacyTime ? '' : esc(record.time)}" ${offIf(future)}></label>`).join('')}</div></details>` : ''}
+    ${linkedShaoca && item.count ? `<details class="sub-details"><summary>Вьяпака шауча перед каждым повторением</summary>
+      ${practiceShaocaList(context, shaocaOccurrences(state, selected).filter(item => item.practice === task.id))}</details>` : ''}
     <label class="field">Комментарий<textarea id="entryNote" rows="3" maxlength="${TEXT_LIMIT}" ${offIf(future)}>${esc(item.note)}</textarea></label>`;
 }
 function scheduleForm(context, task) {
   const { state, today } = context;
   const draft = context.scheduleDraft?.id === task.id ? context.scheduleDraft : null;
   const schedule = draft ? draft.values : scheduleAt(state, task.id, today);
-  const available = { ...MODES };
+  const available = EVENT_RULES.has(task.id) ? { event: MODES.event, off: MODES.off } : { ...MODES };
   delete available.linked;
   delete available.reference;
   const free = ['event', 'reflection', 'flexible', 'off'].includes(schedule.mode);
   return `<form data-form="schedule" class="stack tight">
-    <p class="muted">Стартовые параметры можно изменить. Дхармачакра по умолчанию в воскресенье.</p>
+    <p class="muted">${EVENT_RULES.has(task.id) ? 'Для этого правила ведётся учёт по каждому случаю.' :
+      'Стартовые параметры можно изменить. Дхармачакра по умолчанию в воскресенье.'}</p>
     <div class="field-grid"><label class="field">Способ учёта<select name="mode" id="scheduleMode">${options(available, schedule.mode)}</select></label>
       ${textField('Действует с', 'from', draft?.date ?? today, `min="${today}" type="date" required`)}</div>
     ${schedule.mode === 'weekly' ? `<fieldset class="weekday-fields"><legend>Дни недели</legend>${WEEKDAYS.map((day, index) =>
@@ -117,6 +143,7 @@ export function detailDialog(context, id, editing) {
   const { state, selected } = context;
   const schedule = scheduleAt(state, id, selected);
   const mode = schedule.mode;
+  const links = task.links.filter(link => !BY_ID[link].retired);
   const relations = [...new Set([...task.related, ...TASKS.filter(item => item.related.includes(id)).map(item => item.id)])];
   const section = task.group ? GROUPS[task.group] + ' · № ' + task.n : 'Учетный подпункт';
   const recordable = !['linked', 'reference', 'off'].includes(mode);
@@ -127,10 +154,10 @@ export function detailDialog(context, id, editing) {
     ${mode === 'reference' ? '<p class="info">Справочная позиция. Она доступна для чтения и исключена из плана, XP и напоминаний.</p>' : ''}
     ${mode === 'off' ? '<p class="info">Действие отключено на выбранную дату. Прошлые записи доступны в истории.</p>' : ''}
     ${task.relationship === 'journal' ? button('Открыть вечерний дневник', 'tab', 'data-tab="review"') : ''}
-    ${task.links.length ? `<details class="sub-details" open><summary>Связанные отметки (${task.links.length})</summary>
+    ${links.length ? `<details class="sub-details" open><summary>Связанные отметки (${links.length})</summary>
       <p class="muted">${task.relationship === 'timing' ? 'Соблюдение времени вычисляется по отметкам садханы и настроенным слотам.' :
         task.relationship === 'same_action' ? 'Статус берётся из общей записи.' : 'Статус зависит от всех применимых подпунктов.'}</p>
-      ${task.links.map(link => taskRow(context, BY_ID[link], true)).join('')}</details>` : ''}
+      ${links.map(link => taskRow(context, BY_ID[link], true)).join('')}</details>` : ''}
     ${relations.length ? `<details class="sub-details"><summary>Похожие правила (${relations.length})</summary>
       <p class="muted">Эти правила учитываются отдельно.</p>
       ${relations.map(link => button(esc(BY_ID[link].title), 'detail', attrsId(link), 'text-button')).join('')}</details>` : ''}
@@ -173,15 +200,16 @@ export function settingsDialog(context) {
   const rem = state.settings.reminders;
   const check = (name, label, active) => `<label class="inline-field"><input type="checkbox" name="${name}" ${active ? 'checked' : ''}> ${label}</label>`;
   return `${heading('Настройки')}
-    <div class="panel cloud-card"><div class="tile-icon">${icon('cloud')}</div><div><strong>${esc(profile?.name ?? 'Локальный дневник')}</strong>
+    <div class="panel cloud-card"><div class="tile-icon">${icon('user')}</div><div><strong>${esc(profile?.name || state.settings.displayName || 'Локальный дневник')}</strong>
       <p class="muted">${esc(syncLabel)}</p></div></div>
-    ${pagesOnly ? '<small>Записи хранятся в этом браузере. Для переноса на другое устройство используйте экспорт и импорт JSON.</small>' : `<div class="inline wrap">
+    ${pagesOnly ? `<small>Записи хранятся в этом браузере. Для переноса на другое устройство используйте экспорт и импорт JSON.</small>
+      ${button('Изменить имя', 'local-profile')}` : `<div class="inline wrap">
       ${profile ? button('Синхронизировать', 'sync-now') + button('Выйти', 'logout') : button('Войти для синхронизации', 'sign-in', '', 'primary')}
     </div>
     ${profile ? '' : '<small>Чтобы перенести локальные отметки в профиль, экспортируйте копию и импортируйте её после входа.</small>'}`}
     <details class="sub-details"><summary>Основные практики</summary>
       <form class="stack tight" data-form="core"><p class="muted">На главном экране появятся выбранные действия, запланированные на эту дату.</p>
-      <div class="selection-list">${RECORDABLE.filter(task => !['reflection', 'event'].includes(task.mode))
+      <div class="selection-list">${RECORDABLE.filter(task => !task.retired && !['reflection', 'event'].includes(scheduleAt(state, task.id, context.today).mode))
         .map(task => check(task.id, esc(task.label), state.settings.core.includes(task.id))).join('')}</div>${submit('Сохранить')}</form>
     </details>
     <details class="sub-details"><summary>Быстрые вопросы самоанализа</summary>
@@ -226,3 +254,13 @@ export function authScreen(register, error, cloud) {
 export const situationDialog = context => `${heading('Записать ситуацию', formatDay(context.selected))}
   <input id="situationQuery" type="search" aria-label="Поиск по ситуациям" placeholder="Например, благодарность">
   <div id="situationResults" class="search-results">${situationResults(context, '')}</div>`;
+
+export function localProfileDialog(context) {
+  const name = context.state.settings.displayName ?? '';
+  return `${heading('Как к вам обращаться?')}
+    <form class="stack" data-form="local-profile">
+      ${textField('Ваше имя', 'name', name, 'autocomplete="given-name" maxlength="40" required')}
+      <p class="muted">Эта версия запоминает имя и дневник на этом устройстве. Для входа с любого устройства нужен облачный профиль.</p>
+      <div class="inline wrap">${submit('Сохранить имя')}${button('Продолжить без имени', 'skip-local-profile', 'type="button"', 'text-button')}</div>
+    </form>`;
+}

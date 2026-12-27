@@ -1,4 +1,4 @@
-import { BY_ID, CORE, QUICK, PLAN_MODES, TEXT_LIMIT } from './rules.js';
+import { BY_ID, CORE, QUICK, PLAN_MODES, TEXT_LIMIT, SHAOCA, SHAOCA_EVENTS, SHAOCA_PRACTICES } from './rules.js';
 import { dateKey, isDay, isTime, localTime, zone } from './dates.js';
 import { due, isQuota, scheduleAt } from './schedule.js';
 
@@ -18,6 +18,7 @@ export const initialState = (today = dateKey()) => ({
 });
 
 export const timeStamp = (time = localTime()) => ({ time, zone: zone(), recordedAt: new Date().toISOString() });
+const legacyStamp = key => ({ time: '00:00', zone: 'Неизвестно', recordedAt: key + 'T12:00:00Z', legacyTime: true });
 const canEdit = (key, today) => isDay(key) && key <= today;
 function mutableDay(state, key) {
   state.created = key < state.created ? key : state.created;
@@ -44,6 +45,7 @@ export function changeCount(state, key, id, count, time = localTime(), today = d
   const target = scheduleAt(state, id, key).target;
   const times = BY_ID[id].unit === 'minutes' ? [] : current.times.slice(0, count);
   if (BY_ID[id].unit !== 'minutes') {
+    while (times.length < Math.min(current.count, count)) times.push(legacyStamp(key));
     while (times.length < count) times.push(timeStamp(time));
   }
   return updateEntry(state, key, id, {
@@ -65,18 +67,44 @@ export function setStatus(state, key, id, status, today = dateKey()) {
 export function editTime(state, key, id, index, time, today = dateKey()) {
   const times = [...entry(state, key, id).times];
   if (!times[index] || !isTime(time)) return false;
-  times[index] = { ...times[index], time };
+  times[index] = { ...times[index], time, legacyTime: false };
+  return updateEntry(state, key, id, { times }, today);
+}
+export function shaocaOccurrences(state, key) {
+  if (scheduleAt(state, SHAOCA, key).mode !== 'event') return [];
+  const practices = Object.keys(SHAOCA_PRACTICES).flatMap(id => {
+    const record = entry(state, key, id);
+    return Array.from({ length: record.count }, (_, index) => {
+      const stamp = record.times[index];
+      return { practice: id, index, occasion: id, time: stamp?.legacyTime ? null : stamp?.time,
+        status: stamp?.shaoca ?? 'empty' };
+    });
+  });
+  return [...practices, ...events(state, key, SHAOCA)]
+    .sort((a, b) => (a.time ?? '').localeCompare(b.time ?? ''));
+}
+export function markPracticeShaoca(state, key, id, index, status, today = dateKey()) {
+  if (!Object.hasOwn(SHAOCA_PRACTICES, id) || !Number.isInteger(index) || index < 0 ||
+      !STATUSES.includes(status) || scheduleAt(state, SHAOCA, key).mode !== 'event') return false;
+  const record = entry(state, key, id);
+  if (index >= record.count) return false;
+  const times = [...record.times];
+  while (times.length <= index) times.push(legacyStamp(key));
+  times[index] = { ...times[index], shaoca: status };
   return updateEntry(state, key, id, { times }, today);
 }
 export function saveEvent(state, key, id, data, today = dateKey()) {
   if (!canEdit(key, today) || !BY_ID[id] || scheduleAt(state, id, key).mode !== 'event') return false;
-  if (!STATUSES.slice(0, -1).includes(data.status) || !isTime(data.time)) return false;
+  const isShaoca = id === SHAOCA;
+  if (!STATUSES.includes(data.status) || (!isShaoca && data.status === 'empty') || !isTime(data.time)) return false;
+  if (isShaoca && !Object.hasOwn(SHAOCA_EVENTS, data.occasion)) return false;
   const log = mutableDay(state, key);
   const existing = events(state, key, id);
-  const actual = existing.filter(event => event.id !== data.id && event.status !== 'na');
-  if (data.status === 'na' && actual.length) return false;
+  const actual = existing.filter(event => event.id !== data.id && (isShaoca || event.status !== 'na'));
+  if (!isShaoca && data.status === 'na' && actual.length) return false;
   log.situations[id] = [...actual, {
-    id: data.id || crypto.randomUUID(), status: data.status, note: data.note.slice(0, TEXT_LIMIT), ...timeStamp(data.time)
+    id: data.id || crypto.randomUUID(), status: data.status, note: data.note.slice(0, TEXT_LIMIT), ...timeStamp(data.time),
+    ...(isShaoca ? { occasion: data.occasion } : {})
   }].sort((a, b) => a.time.localeCompare(b.time));
   return true;
 }
@@ -92,7 +120,7 @@ export function hasReflection(state, key) {
   if (significant(log.note)) return true;
   return Object.entries(log.entries).some(([id, record]) => scheduleAt(state, id, key).mode === 'reflection' &&
     (['done', 'partial', 'missed'].includes(record.status) || significant(record.note))) ||
-    Object.values(log.situations).flat().some(record => record.status !== 'na' || significant(record.note));
+    Object.values(log.situations).flat().some(record => !['na', 'empty'].includes(record.status) || significant(record.note));
 }
 export function writeJournal(state, key, note, today = dateKey()) {
   if (!canEdit(key, today)) return false;
@@ -124,7 +152,8 @@ function slotStatus(state, key) {
   const base = statusOf(state, key, 'sadhana');
   if (['na', 'off', 'empty', 'unscheduled'].includes(base)) return base;
   const { slots, target } = scheduleAt(state, 'sadhana', key);
-  const unmatched = entry(state, key, 'sadhana').times.map(item => minuteOfDay(item.time)).sort((a, b) => a - b);
+  const unmatched = entry(state, key, 'sadhana').times.filter(item => !item.legacyTime)
+    .map(item => minuteOfDay(item.time)).sort((a, b) => a - b);
   if (slots.length !== target) return 'partial';
   const matches = slots.map(minuteOfDay).sort((a, b) => a - b).filter(start => {
     const index = unmatched.findIndex(value => value >= start && value < start + 60);
@@ -145,7 +174,7 @@ export function statusOf(state, key, id) {
   const schedule = scheduleAt(state, id, key);
   if (['reference', 'off'].includes(schedule.mode)) return schedule.mode;
   if (schedule.mode === 'event') {
-    const records = events(state, key, id);
+    const records = id === SHAOCA ? shaocaOccurrences(state, key) : events(state, key, id);
     return records.length ? rollUp(records.map(event => event.status)) : 'empty';
   }
   const result = entry(state, key, id).status;

@@ -23,9 +23,11 @@ export const range = (from, to) => Array.from({ length: Math.max(0, dayDistance(
 const format = options => new Intl.DateTimeFormat('ru-RU', { timeZone: 'UTC', ...options });
 const longDate = format({ day: 'numeric', month: 'long', weekday: 'long' });
 const shortDate = format({ day: 'numeric', month: 'short' });
+const calendarDate = format({ day: 'numeric', month: 'long' });
 const monthDate = format({ month: 'long', year: 'numeric' });
 export const formatDay = key => longDate.format(parseDay(key));
 export const formatShort = key => shortDate.format(parseDay(key));
+export const formatDate = key => calendarDate.format(parseDay(key));
 export const formatMonth = key => monthDate.format(parseDay(key));
 export const localTime = (date = new Date()) => new Intl.DateTimeFormat('ru-RU', {
   hour: '2-digit', minute: '2-digit', hourCycle: 'h23'

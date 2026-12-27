@@ -24,6 +24,11 @@ export const CORE = ['p16.14', 'sadhana', 'asanas', 'p14.9', 'svadhyaya', 'kirta
 export const QUICK = ['yn.1', 'yn.2', 'sh.5', 'sh.6', 'sh.15', 'yn.7', 'p16.10'];
 export const SERVICE = ['bhuta', 'seva_physical', 'seva_protect', 'seva_intellectual', 'seva_material', 'w.30'];
 export const TEXT_LIMIT = 20000;
+export const RULE_REVISION_DAY = '2026-12-27';
+export const SHAOCA = 'p16.5';
+export const SHAOCA_PRACTICES = { sadhana: 'Перед садханой', asanas: 'Перед асанами' };
+export const SHAOCA_EVENTS = { meal: 'Перед приёмом пищи', sleep: 'Перед сном' };
+export const EVENT_RULES = new Set(['p16.1', SHAOCA, 'p16.6', 'soc.9', 'soc.23', 'soc.29']);
 
 // These source rules overlap semantically but describe different observations.
 const separate = {
@@ -38,11 +43,20 @@ const additionalRelated = {
 };
 const aliases = new Set(['p14.14', 'w.14', 'w.25', 'w.35', 'yn.9', 'pitri']);
 const titles = { 'p16.14': 'Клятвы', 'w.10': 'Реакция на ошибку' };
+const descriptions = {
+  'p16.1': 'Одна отметка на каждый случай. Мытьё рук по социальной норме № 9 учитывается отдельно.',
+  'p16.5': 'Отдельная отметка перед каждой садханой, асанами, каждым приёмом пищи и сном. Число приёмов пищи не задаётся.',
+  'p16.6': 'Одна отметка при каждом купании или душе. Питри Джагья берёт статус из этой же записи.',
+  'soc.9': 'Мытьё рук с мылом после каждого посещения туалета. Это отдельное действие после омовения.',
+  'soc.23': 'Отмечайте наблюдения, когда возникала привычка положить пальцы в рот или грызть ногти.',
+  'soc.29': 'Мытьё рук и ног перед каждым приёмом пищи. Учитывается отдельно от Вьяпака шаучи.'
+};
 function prepare(rule) {
   const links = separate[rule.id] ? [] : rule.id === 'yn.6' ? ['clean_body', 'clean_mind'] : rule.links;
   const mode = separate[rule.id] ?? (rule.id === 'p16.7' ? 'reference' : rule.id === 'w.36' ? 'linked' : rule.mode);
   return {
     ...rule, label: titles[rule.id] ?? rule.title, mode, links, unit: rule.unit ?? 'times',
+    description: descriptions[rule.id] ?? rule.description, retired: rule.id === 'tandava',
     relationship: rule.id === 'w.36' ? 'journal' : rule.id === 'w.3' ? 'timing' : aliases.has(rule.id) ? 'same_action' : 'component',
     related: [...(separate[rule.id] ? rule.links : []), ...(additionalRelated[rule.id] ?? [])]
   };

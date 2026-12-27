@@ -3,7 +3,7 @@ import { dateKey, formatDay, isDay, isTime, localTime, monthStart, shiftDay, shi
 import { changeSchedule, plannedToday, scheduleAt } from './schedule.js';
 import {
   changeCount, closeDay, dayLog, deleteEvent, editTime, elapsedSeconds, entry, finishTimer, hasReflection,
-  initialState, saveEvent, setStatus, significant, statusOf, toggleTimer, updateEntry, writeJournal
+  initialState, markPracticeShaoca, saveEvent, setStatus, significant, statusOf, toggleTimer, updateEntry, writeJournal
 } from './model.js';
 import { obligations, rewards, summarize } from './analytics.js';
 import { readBackup, validate } from './backup.js';
@@ -13,7 +13,7 @@ import {
   analyticsPage, button, calendarPage, digits, esc, nav, reviewPage, reviewRows, rulesPage, rulesRows,
   situationResults, todayPage
 } from './ui.js';
-import { authScreen, detailDialog, heading, rewardsDialog, settingsDialog, situationDialog } from './dialogs.js';
+import { authScreen, detailDialog, heading, localProfileDialog, rewardsDialog, settingsDialog, situationDialog } from './dialogs.js';
 
 const root = document.querySelector('#app');
 const dialog = document.querySelector('#dialog');
@@ -119,6 +119,7 @@ function showModal(type, redraw = false) {
     settings: () => settingsDialog(c),
     rewards: () => rewardsDialog(c),
     situation: () => situationDialog(c),
+    'local-profile': () => localProfileDialog(c),
     spiritual: () => `${heading('Духовная дата', formatDay(selected))}
       <form class="stack" data-form="spiritual"><label class="field">Название
       <input name="name" maxlength="80" placeholder="Например, пурнима" value="${esc(state().spiritualDates[selected])}"></label>
@@ -269,6 +270,7 @@ async function activate(user, { remote = null } = {}) {
     }
   }
   render();
+  if (pagesOnly && state().settings.displayName === undefined) showModal('local-profile');
   scheduleSync(0);
 }
 async function initialize() {
@@ -334,9 +336,14 @@ const actions = {
   'pick-day': ({ day }) => selectDay(day),
   month: ({ delta }) => { month = shiftMonth(month, Number(delta)); render(); },
   'close-modal': closeModal,
-  detail: ({ id }) => { if (!BY_ID[id]) return; detailId = id; editingEvent = null; scheduleDraft = null; showModal('detail'); },
+  detail: ({ id }) => { if (!BY_ID[id] || BY_ID[id].retired) return; detailId = id; editingEvent = null; scheduleDraft = null; showModal('detail'); },
   'history-date': ({ day, id }) => { selectDay(day); actions.detail({ id }); },
   settings: () => showModal('settings'),
+  'local-profile': () => showModal('local-profile'),
+  'skip-local-profile': async () => {
+    await mutate(draft => { draft.settings.displayName = ''; });
+    closeModal();
+  },
   rewards: () => showModal('rewards'),
   situation: () => showModal('situation'),
   spiritual: () => showModal('spiritual'),
@@ -499,6 +506,10 @@ document.addEventListener('change', event => {
     const day = selected;
     const task = detailId;
     queue(() => mutate(draft => editTime(draft, day, task, Number(target.dataset.timeIndex), value)));
+  } else if (target.dataset.shaocaPractice) {
+    const day = selected;
+    const { shaocaPractice, shaocaIndex } = target.dataset;
+    queue(() => mutate(draft => markPracticeShaoca(draft, day, shaocaPractice, Number(shaocaIndex), value)));
   }
 });
 unpack.addEventListener('change', async () => {
@@ -515,6 +526,12 @@ unpack.addEventListener('change', async () => {
 });
 
 const forms = {
+  'local-profile': async form => {
+    const name = form.get('name').trim().replace(/\s+/gu, ' ');
+    if (!name || name.length > 40) return notify('Укажите имя до 40 символов.');
+    await mutate(draft => { draft.settings.displayName = name; });
+    closeModal();
+  },
   auth: async form => {
     const result = await api(register ? 'register' : 'login', Object.fromEntries(form));
     if (result.error) throw Error(result.error);
@@ -524,7 +541,8 @@ const forms = {
   event: async (form, day, id) => {
     editingEvent = null;
     if (!await mutate(draft => saveEvent(draft, day, id, {
-      id: form.get('eventId'), status: form.get('status'), note: form.get('note'), time: form.get('time')
+      id: form.get('eventId'), status: form.get('status'), note: form.get('note'), time: form.get('time'),
+      occasion: form.get('occasion')
     }))) notify('Проверьте время и статус события.');
   },
   schedule: async (form, day, id) => {
