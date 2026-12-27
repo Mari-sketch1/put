@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1240" height="230" viewBox="0 0 1240 230" preserveAspectRatio="xMidYMax slice">
+  <defs>
+    <linearGradient id="forest" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#7e8d65" stop-opacity=".5"/><stop offset="1" stop-color="#f8f3e8" stop-opacity=".22"/>
+    </linearGradient>
+    <linearGradient id="mist" x1="0" x2="0" y1="0" y2="1" gradientUnits="objectBoundingBox">
+      <stop stop-color="#f8f3e8" stop-opacity="0"/><stop offset="1" stop-color="#f8f3e8"/>
+    </linearGradient>
+    <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency=".67" numOctaves="3" seed="3" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/></filter>
+  </defs>
+  <path d="M0 178c76-5 107-26 155-22s65 13 113-7c51-21 94-46 116-42s57 31 94 31c24 0 29-8 54-3 40 8 77 30 133 25 78-6 146-112 200-111 39 0 59 51 98 54s50-9 72-1c49 17 74 42 110 46s73-7 95-1v83H0Z" fill="url(#forest)" opacity=".56"/>
+  <path d="M0 193c53-1 116-31 160-30 67 5 78 24 126 22 63-2 82-20 142-18 54 1 92 25 145 24s81-10 115-8c31 2 44-7 78-20 55-22 87 4 136-9 22-6 44-24 75-23s43 10 69 11c43 2 64-15 110-2 36 10 59 27 84 26v64H0Z" fill="url(#forest)"/>
+  <path d="M0 175c81 13 107 3 163 16 70 16 125 15 211 10 84-5 135 9 217 6s111-19 166-17 108 19 187 9 182-13 296 1v30H0Z" fill="#d5dac0" opacity=".54"/>
+  <rect x="0" y="115" width="1240" height="115" filter="url(#grain)" opacity=".075"/>
+  <rect x="0" y="164" width="1240" height="66" fill="url(#mist)"/>
+</svg>
